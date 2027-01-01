@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Belle Lago — Workout of the Day</title>
+  <style>
+    :root { color-scheme: light; --ink:#1d3140; --sub:#506573; --blue:#1b587b; --line:#dbe4e9; --bg:#f3f7f9; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background:var(--bg); color:var(--ink); font: 17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; }
+    header { background:var(--blue); color:white; padding:21px 17px; text-align:center; }
+    header .community { font-size:13px; letter-spacing:.13em; font-weight:600; opacity:.85; }
+    header h1 { margin:4px 0 0; font-size:23px; line-height:1.25; }
+    main { max-width:680px; margin:18px auto 40px; padding:0 12px; }
+    .sheet { padding:18px 17px 22px; background:white; border:1px solid var(--line); border-radius:12px; box-shadow:0 2px 10px rgba(25,50,65,.05); }
+    .title { font-size:21px; line-height:1.25; font-weight:800; margin:0 0 10px; }
+    .line { white-space:pre-wrap; overflow-wrap:anywhere; margin:3px 0; }
+    .instruction { color:var(--sub); }
+    .section { font-weight:700; margin:17px 0 8px; font-size:15px; line-height:1.4; }
+    .gap { height:9px; }
+    .exercise { display:flex; align-items:flex-start; gap:12px; padding:11px 9px; border:1px solid var(--line); border-radius:9px; margin:7px 0; cursor:pointer; background:white; }
+    .exercise input { appearance:auto; width:24px; height:24px; flex:0 0 24px; margin:1px 0 0; accent-color:#23734e; cursor:pointer; }
+    .exercise span { flex:1; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .exercise:has(input:checked) { background:#f1f8f3; border-color:#b6d8c0; }
+    .exercise input:checked + span { text-decoration:line-through; color:#536c5d; }
+    .tools { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:15px 0 3px; }
+    .progress { color:var(--sub); font-size:14px; }
+    button { font:inherit; font-size:14px; border:1px solid #aabcc8; border-radius:8px; padding:8px 12px; background:white; color:var(--blue); cursor:pointer; }
+    button:focus-visible, input:focus-visible { outline:3px solid #88b7de; outline-offset:2px; }
+    .empty { text-align:center; padding:20px 2px; }
+    .empty p { color:var(--sub); }
+    footer { text-align:center; font-size:12px; color:var(--sub); padding:10px; }
+  </style>
+</head>
+<body>
+<header><div class="community">BELLE LAGO</div><h1>Workout of the Day</h1></header>
+<main>
+  <section class="sheet">
+    <div id="workout" aria-live="polite"></div>
+    <div id="tools" class="tools" hidden>
+      <span id="progress" class="progress"></span>
+      <button id="reset" type="button">Clear checkmarks</button>
+    </div>
+  </section>
+</main>
+<footer>Checkmarks are saved in this browser for this workout.</footer>
+<script>
+'use strict';
+// Workouts are encoded as UTF-8, then Base64URL, in the URL fragment: #w=...
+// The fragment is processed inside this browser, not sent to GitHub Pages.
+const workoutEl = document.getElementById('workout');
+const toolsEl = document.getElementById('tools');
+const progressEl = document.getElementById('progress');
+const resetEl = document.getElementById('reset');
+let checks = [];
+let storageKey = '';
+
+function encodeWorkout(text) { // Used only for the built-in sample workout
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+function decodeWorkout(encoded) {
+  if (!/^[A-Za-z0-9_-]+$/.test(encoded)) throw new Error('Invalid workout code');
+  const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - encoded.length % 4) % 4);
+  const binary = atob(base64);
+  const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+  return new TextDecoder('utf-8', {fatal:true}).decode(bytes);
+}
+function saveChecks() {
+  try { localStorage.setItem(storageKey, JSON.stringify(checks.map(c => c.checked))); }
+  catch (_) { /* Private browsing or disabled storage: checkboxes still work. */ }
+  updateProgress();
+}
+function updateProgress() {
+  const completed = checks.filter(c => c.checked).length;
+  progressEl.textContent = `${completed} of ${checks.length} sets completed`;
+}
+function render() {
+  workoutEl.replaceChildren();
+  checks = [];
+  toolsEl.hidden = true;
+  const fragment = location.hash;
+  if (!fragment.startsWith('#w=')) {
+    const wrap = document.createElement('div');
+    wrap.className = 'empty';
+    const h = document.createElement('h2'); h.textContent = 'Ready for your workout';
+    const p = document.createElement('p'); p.textContent = 'Scan the workout QR code to see your exercises and tap each box as you complete a set.';
+    const button = document.createElement('button'); button.textContent = 'Try a sample workout';
+    button.addEventListener('click', () => {
+      location.hash = 'w=' + encodeWorkout('TONING PROGRAM\nUPPER BODY A\nSET WEIGHTS TO 40% OF 1-REP MAX\nREST 1 MINUTE BETWEEN SETS\n\nBENCH WITH DUMBBELLS\n☐ CHEST PRESS 15-20 REPS\n☐ CHEST PRESS 15-20 REPS\n\nHOIST LAT/ROW MACHINE\n☐ SEATED ROWS 15-20 REPS\n☐ SEATED ROWS 15-20 REPS');
+    });
+    wrap.append(h,p,button);
+    workoutEl.append(wrap);
+    return;
+  }
+  let text;
+  try { text = decodeWorkout(fragment.slice(3)); }
+  catch (_) { workoutEl.textContent = 'This QR code does not contain a readable workout.'; return; }
+  storageKey = 'belle-lago-wod:v1:' + fragment.slice(3);
+  let saved = [];
+  try { const parsed = JSON.parse(localStorage.getItem(storageKey) || '[]'); if (Array.isArray(parsed)) saved = parsed; }
+  catch (_) { /* No saved checkmarks. */ }
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  let firstNonBlank = true;
+  let sawExercise = false;
+  let index = 0;
+  for (const line of lines) {
+    if (!line.trim()) {
+      const gap = document.createElement('div'); gap.className = 'gap'; workoutEl.append(gap);
+      continue;
+    }
+    const match = line.match(/^\s*☐\s*(.*?)\s*$/u);
+    if (match) {
+      const label = document.createElement('label'); label.className = 'exercise';
+      const input = document.createElement('input'); input.type = 'checkbox';
+      input.checked = !!saved[index++];
+      const span = document.createElement('span'); span.textContent = match[1];
+      label.append(input,span);
+      workoutEl.append(label);
+      checks.push(input);
+      input.addEventListener('change', saveChecks);
+      sawExercise = true;
+    } else {
+      const div = document.createElement(firstNonBlank ? 'h2' : 'div');
+      div.textContent = line.trim();
+      div.className = firstNonBlank ? 'title' : (sawExercise || /^[A-Z][A-Z0-9\s\-\/,"'()%]+$/.test(line.trim()) && line.trim().length > 45 ? 'section' : 'line instruction');
+      workoutEl.append(div);
+      firstNonBlank = false;
+      if (sawExercise) sawExercise = false;
+    }
+  }
+  toolsEl.hidden = checks.length === 0;
+  updateProgress();
+}
+resetEl.addEventListener('click', () => { for (const check of checks) check.checked = false; saveChecks(); });
+addEventListener('hashchange', render);
+render();
+</script>
+</body>
+</html>
