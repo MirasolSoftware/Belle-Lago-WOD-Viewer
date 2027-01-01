@@ -8,6 +8,7 @@
   <style>
     :root { color-scheme: light; --ink:#1d3140; --sub:#506573; --blue:#1b587b; --line:#dbe4e9; --bg:#f3f7f9; }
     * { box-sizing: border-box; }
+    [hidden] { display:none !important; }
     body { margin: 0; background:var(--bg); color:var(--ink); font: 17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; }
     header { background:var(--blue); color:white; padding:21px 17px; text-align:center; }
     header .community { font-size:13px; letter-spacing:.13em; font-weight:600; opacity:.85; }
@@ -29,6 +30,13 @@
     button { font:inherit; font-size:14px; border:1px solid #aabcc8; border-radius:8px; padding:8px 12px; background:white; color:var(--blue); cursor:pointer; }
     button:focus-visible, input:focus-visible { outline:3px solid #88b7de; outline-offset:2px; }
     .empty { text-align:center; padding:20px 2px; }
+    .notice h2 { margin:0 0 12px; font-size:21px; }
+    .notice p { margin:10px 0; }
+    .acknowledge { display:flex; align-items:flex-start; gap:12px; margin:20px 0 14px; cursor:pointer; font-weight:600; }
+    .acknowledge input { width:24px; height:24px; flex:0 0 24px; margin:2px 0 0; accent-color:#23734e; }
+    .continue { display:block; width:100%; font-size:17px; padding:13px; background:var(--blue); color:white; border-color:var(--blue); font-weight:600; }
+    .continue:disabled { cursor:not-allowed; opacity:.45; }
+
     .empty p { color:var(--sub); }
     footer { text-align:center; font-size:12px; color:var(--sub); padding:10px; }
   </style>
@@ -37,6 +45,14 @@
 <header><div class="community">BELLE LAGO</div><h1>Workout of the Day</h1></header>
 <main>
   <section class="sheet">
+    <div id="safetyNotice" class="notice" hidden aria-labelledby="safetyTitle">
+      <h2 id="safetyTitle">Exercise Safety Notice</h2>
+      <p>This workout is an optional, automatically generated exercise suggestion based on your selections. It is not individualized medical advice or a professionally supervised training program.</p>
+      <p>Exercise involves risks of injury. This program does not evaluate your medical history, physical limitations, or ability to perform specific exercises.</p>
+      <p>Use appropriate weights, exercise within your abilities, and stop if you experience pain, dizziness, or unusual symptoms. Consult a qualified healthcare professional regarding your suitability for exercise, particularly if you have health concerns.</p>
+      <label class="acknowledge" for="safetyAgree"><input id="safetyAgree" type="checkbox"><span>I have read and understand this safety notice.</span></label>
+      <button class="continue" id="continueWorkout" type="button" disabled>Continue to Workout</button>
+    </div>
     <div id="workout" aria-live="polite"></div>
     <div id="tools" class="tools" hidden>
       <span id="progress" class="progress"></span>
@@ -53,6 +69,11 @@ const workoutEl = document.getElementById('workout');
 const toolsEl = document.getElementById('tools');
 const progressEl = document.getElementById('progress');
 const resetEl = document.getElementById('reset');
+const safetyNoticeEl = document.getElementById('safetyNotice');
+const safetyAgreeEl = document.getElementById('safetyAgree');
+const continueWorkoutEl = document.getElementById('continueWorkout');
+let approvedHash = null; // Approval applies to the currently opened workout in this page only.
+
 let checks = [];
 let storageKey = '';
 
@@ -83,6 +104,7 @@ function render() {
   checks = [];
   toolsEl.hidden = true;
   const fragment = location.hash;
+  safetyNoticeEl.hidden = true;
   if (!fragment.startsWith('#w=')) {
     const wrap = document.createElement('div');
     wrap.className = 'empty';
@@ -99,6 +121,14 @@ function render() {
   let text;
   try { text = decodeWorkout(fragment.slice(3)); }
   catch (_) { workoutEl.textContent = 'This QR code does not contain a readable workout.'; return; }
+  // Don't construct or display the workout until the visitor acknowledges the notice.
+  if (approvedHash !== fragment) {
+    safetyNoticeEl.hidden = false;
+    safetyAgreeEl.checked = false;
+    continueWorkoutEl.disabled = true;
+    return;
+  }
+  safetyNoticeEl.hidden = true;
   storageKey = 'belle-lago-wod:v1:' + fragment.slice(3);
   let saved = [];
   try { const parsed = JSON.parse(localStorage.getItem(storageKey) || '[]'); if (Array.isArray(parsed)) saved = parsed; }
@@ -135,6 +165,14 @@ function render() {
   toolsEl.hidden = checks.length === 0;
   updateProgress();
 }
+safetyAgreeEl.addEventListener('change', () => {
+  continueWorkoutEl.disabled = !safetyAgreeEl.checked;
+});
+continueWorkoutEl.addEventListener('click', () => {
+  if (!safetyAgreeEl.checked || !location.hash.startsWith('#w=')) return;
+  approvedHash = location.hash;
+  render();
+});
 resetEl.addEventListener('click', () => { for (const check of checks) check.checked = false; saveChecks(); });
 addEventListener('hashchange', render);
 render();
